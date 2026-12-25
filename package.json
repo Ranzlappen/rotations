@@ -5,9 +5,10 @@
   "description": "Guild Wars 2 rotation simulator and optimizer (static web app, no build step)",
   "scripts": {
     "fetch": "node tools/fetch.mjs",
-    "build-db": "node tools/build-db.mjs",
-    "learn": "node tools/learn.mjs",
-    "validate": "node tools/validate.mjs",
-    "test": "node --test tests/"
+    "build-db": "node tools/wiki.mjs && node tools/build-db.mjs",
+    "learn": "node tools/learn.mjs --loo && node tools/validate.mjs",
+    "update": "npm run fetch && npm run build-db && npm run learn && npm test",
+    "test": "node --test tests/*.test.js",
+    "start": "python3 -m http.server 8080"
   }
 }

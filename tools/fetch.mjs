@@ -52,6 +52,9 @@ for (const p of ['guardian', 'warrior', 'engineer', 'ranger', 'thief', 'elementa
   const file = u => 'wp/' + encodeURIComponent(decodeURIComponent(u.slice(6))).replace(/%/g, '_').slice(0, 180) + '.html';
   const index = {}, known = fs.existsSync('data/wiki.json') ? JSON.parse(fs.readFileSync('data/wiki.json')) : {}, todo = [];
   for (const [n, u] of pages) if (names.has(n.replace(/ \((?:.*)\)$/, '')) || names.has(n)) { index[n] = file(u); if (!fs.existsSync(path.join(RAW, file(u))) && !known[n]) todo.push([n, u]); }
+  // the lists leave out most elite specialization skills: ask for those articles by name
+  const have = new Set(Object.keys(index).map(n => n.replace(/ \((?:.*)\)$/, '')));
+  for (const s of JSON.parse(fs.readFileSync(path.join(RAW, 'skills.json')))) if (s.professions?.length && s.name && s.slot && !have.has(s.name) && !/[<>#|\[\]{}]/.test(s.name)) { have.add(s.name); const u = '/wiki/' + encodeURIComponent(s.name.replace(/ /g, '_')); index[s.name] = file(u); if (!fs.existsSync(path.join(RAW, file(u))) && !known[s.name]) todo.push([s.name, u]); }
   save('wp.json', JSON.stringify(index));
   console.log('wiki pages', Object.keys(index).length, 'to fetch', todo.length);
   let k = 0; await pool(todo.map(([n, u]) => async () => {

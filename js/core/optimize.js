@@ -36,7 +36,7 @@ export function calibrate(rec, db, build) {
 
 /** Everything the search needs for one build. `rec` (benchmark with log) is optional. */
 export function makePlan(build, db, opt = {}) {
-  const rec = opt.rec?.log_ ? opt.rec : null, L = rec?.log_, inst = isInst(db), C = opt.C || (rec ? calibrate(rec, db) : null); // always calibrated on the build that was logged, never on the edited one
+  const rec = opt.rec?.log_ ? opt.rec : null, L = rec?.log_, inst = isInst(db), C = opt.C || (rec ? calibrate(rec, db, rec.edit) : null); // always calibrated on the build that was logged, never on the edited one
   const rb = rec ? rec.edit || fromBench(rec, db.gear) : null, RXc = rb ? contexts(rb, db) : null, gone = sk => { if (!rb) return false; if (/^(Heal|Utility|Elite)$/.test(sk.sl || '') && rb.skills.includes(sk.id) && !build.skills.includes(sk.id)) return true; const a = RXc.of(sk), b = X.of(sk); return !!(a.sets && a.equipped && !b.equipped); };
   const env = { ...(L ? envFrom(L) : {}), ...(opt.env || {}) };
   const M = compile(build, db, { env, assumeAll: !!L, bg: C?.bg || 0, calC: C?.calC }), X = contexts(build, db), ev = L ? logEvidence(L, inst, db) : null, rules = db.rules?.[M.elite || M.prof] || db.rules?.[M.prof] || {};
@@ -44,7 +44,7 @@ export function makePlan(build, db, opt = {}) {
   const alac = M.env.boons.Alacrity >= 0.5 ? 0.8 : 1;
   const add = (sk, src) => {
     if (P.byId.has(sk.id)) return; const A = makeAction(M, db, sk, C?.cal), c = X.of(sk), own = ev?.T.get(sk.id), st = ev?.step.get(sk.id), pool = rules[sk.id];
-    let step, dur; if (st) { step = med(st.map(x => x[0])); dur = med(st.map(x => x[1])); step = Math.min(step, Math.max(dur, A.full || dur) + 80); } else if (own) { step = 0; dur = 0; } else { dur = A.min || A.full; step = A.timing === 'none' ? (sk.ct ? 500 : 0) : Math.max(A.min, Math.min(A.full, A.min + 80)); if (pool?.s !== undefined) { step = pool.s; dur = Math.min(dur || step, step); } }
+    let step, dur; if (st) { step = med(st.map(x => x[0])); dur = med(st.map(x => x[1])); step = Math.min(step, Math.max(dur, A.full || dur) + 80); } else if (own) { step = 0; dur = 0; } else { dur = A.min || A.full; step = A.timing === 'none' ? (sk.ct || (sk.ct === undefined && !/^(Shout|Stance|Trigger)$/.test((sk.cat || [])[0]) && !c.open && !c.exit && !/^(Detonate|Stow|Deactivate|Release)/.test(sk.n)) ? 600 : 0) : Math.max(A.min, Math.min(A.full, A.min + 80)); if (pool?.s !== undefined) { step = pool.s; dur = Math.min(dur || step, step); } }
     const api = A.cd > 0 ? A.cd * alac + (step || 0) * 0.5 : 0, g = new Float64Array(KG).fill(0); let src2 = 'api';
     const og = own && own.length > 1 ? gaps(own, KG) : null, pg = pool?.g;
     for (let k = 0; k < KG; k++) {
@@ -75,7 +75,7 @@ export function makePlan(build, db, opt = {}) {
   for (const s of db.skills.values()) if (s.pr === build.prof && /^Profession_/.test(s.sl || '')) { const k = s.sl + (s.at || ''); (slots.get(k) || slots.set(k, []).get(k)).push(s); }
   for (const g of slots.values()) { const e = el ? g.filter(s => s.sp === el.id) : []; for (const s of g) if ((s.sp && s.sp !== el?.id) || (!s.sp && e.length)) badF.add(s.id); }
   if (opt.extra !== false) for (const s of db.skills.values()) {
-    if (P.byId.has(s.id) || haveName.has(s.n) || s.pr !== build.prof || (s.sp && !specs.has(s.sp) && !(s.wt && s.wt !== 'None')) || s.land === 0 || badF.has(s.id) || (s.wt === 'Spear' && !s.land) || (seen && !seen[s.id] && /^(Profession_|Downed_|Transform)/.test(s.sl || '')) || s.sub || !(s.f || s.w || s.bun || s.tra)) continue;
+    if (P.byId.has(s.id) || haveName.has(s.n) || s.pr !== build.prof || (s.sp && !specs.has(s.sp) && !(s.wt && s.wt !== 'None')) || s.land === 0 || badF.has(s.id) || (s.wt === 'Spear' && !s.land) || (seen && !seen[s.id] && /^(Profession_|Downed_|Transform)/.test(s.sl || '')) || s.sub || (s.a2 && M.elite !== 'Weaver') || !(s.f || s.w || s.bun || s.tra)) continue;
     const c = X.of(s); let ok = false;
     if (c.sets) ok = c.equipped && primary.has(s.id) && s.ct !== undefined && !haveSlot.has(slotKey(s));
     else if (want.has(s.id)) ok = true;

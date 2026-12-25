@@ -25,7 +25,7 @@ label{display:block;font-size:14px;color:var(--dim)}label>select,label>input,lab
 .hero label{color:#fffd}.hero label>select{color:#fff}
 .pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .big{display:flex;flex-wrap:wrap;gap:6px 34px;align-items:flex-end;margin-top:16px}
-.num{font:800 clamp(68px,15vw,136px)/.82 var(--disp);letter-spacing:-.01em}.num small{font:600 18px var(--disp);color:#fff;margin-left:8px}
+.num{font:800 clamp(68px,15vw,136px)/.82 var(--disp);letter-spacing:-.01em}.num small{font:600 18px var(--disp);letter-spacing:0;color:#fff;margin-left:8px}
 .facts{display:grid;gap:2px;font-size:15px}.facts b{font-weight:700}
 .load{height:6px;background:#fff4;max-width:none;margin:40px 0}#bar{display:block;height:100%;width:3%;background:#fff}
 @media(max-width:640px){.pick{grid-template-columns:1fr 1fr}.pick label:last-child{grid-column:1/-1}}
@@ -56,7 +56,7 @@ td .row{flex-wrap:nowrap;gap:8px}.good{color:var(--good)}.bad{color:var(--bad)}
 .traits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.traits div{display:flex;flex-wrap:wrap;gap:4px}
 .pickb{padding:3px;min-height:0;border:2px solid transparent;background:none;border-radius:8px}.pickb[aria-pressed=true]{border-color:var(--redink)}.pickb[aria-pressed=false] .ic{opacity:.45;filter:grayscale(1)}
 .two{display:grid;gap:0 40px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
-.attrs{columns:2;column-gap:28px;margin:10px 0}.attrs div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0;break-inside:avoid;font-variant-numeric:tabular-nums}
+.attrs{columns:2;column-gap:24px;margin:10px 0}.attrs div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:4px 0;break-inside:avoid;font-variant-numeric:tabular-nums}
 /* sheet */
 #sheet{position:fixed;inset:auto 0 0 0;z-index:20;background:var(--bg);border-top:4px solid var(--red);box-shadow:0 -10px 40px #0005;max-height:76vh;overflow:auto;padding:16px max(16px,4vw) max(20px,env(safe-area-inset-bottom))}
 #sheet>div{max-width:1000px;margin:auto}#sheet .x{float:right}
@@ -68,4 +68,4 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin:10px 0}dt{col
 .pads{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;padding:8px}.pads button{background:#33241f;border-color:#5b423a;color:#fff;min-height:52px;padding:0;touch-action:manipulation}@media(max-width:560px){.pads{grid-template-columns:repeat(5,1fr)}}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.keys input{text-align:center;text-transform:uppercase}
 @media(prefers-reduced-motion:no-preference){.prog i,#toast{transition:.25s}}
-@media(max-width:600px){#main .grid{grid-template-columns:1fr 1fr}.hidem{display:none}table{font-size:15px}}
+@media(max-width:600px){.tabs{padding-inline:4px}.tabs button{padding:0 8px;font-size:15px;flex:1 0 auto}.attrs{font-size:15px}#main .grid{grid-template-columns:1fr 1fr}.hidem{display:none}table{font-size:15px}}

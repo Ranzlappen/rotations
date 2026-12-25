@@ -28,7 +28,7 @@ export function compute() {
   const P = makePlan(app.build, app.db, { rec: app.rec, env: app.env || {}, horizon: app.horizon }); valueActs(P); app.P = P;
   const seq = app.seq ? unpack(P, app.seq) : P.seq0, kept = [];
   if (P.seq0) { const Z = play(P, P.seq0, { detail: true }); app.ref = { Z, m: metrics(P, Z, app.win) }; } else app.ref = null;
-  app.Z = play(P, seq || [], { detail: true, kept }); app.seq = pack(P, kept); app.edited = !!app.dirty; app.m = metrics(P, app.Z, app.win);
+  app.Z = play(P, seq || [], { detail: true, kept }); app.lost = (seq || []).length - app.Z.dropped; app.seq = pack(P, kept); app.edited = !!app.dirty; app.m = metrics(P, app.Z, app.win);
   store.set('session', { build: app.build, rec: app.rec?.own ? null : app.rec?.slug, env: app.env, horizon: app.horizon, seq: app.dirty ? app.seq : null, dirty: app.dirty });
 }
 export function update({ keepTab = false } = {}) { try { compute(); } catch (e) { console.error(e); toast('This build could not be simulated: ' + e.message); return; } head(); if (!keepTab) show(app.tab); }
@@ -59,7 +59,7 @@ export function show(t) {
 }
 export function sheet(h) { const s = $('#sheet'); s.hidden = !h; if (h) { s.innerHTML = html`<div><button class="sm x" id="sheet-x">Close</button>${h}</div>`; $('#sheet-x').onclick = () => sheet(null); } }
 addEventListener('keydown', e => { if (e.key === 'Escape') sheet(null); });
-$('#tabs').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) { history.replaceState(null, '', '#' + t); show(t); } };
+$('#tabs').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) { try { history.replaceState(null, '', '#' + t); } catch { /* embedded preview */ } show(t); } };
 addEventListener('hashchange', () => app.db && show(location.hash.slice(1)));
 
 export function workers() {
