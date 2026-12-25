@@ -29,8 +29,10 @@ export function statIndex(gear) {
 export function parseBonus(text, out) {
   for (const raw of text.split(/\n/)) {
     const line = raw.trim(); let m;
+    if (/\bfor \d+ seconds|\bon kill|health (?:is )?below|\bincoming\b/i.test(line)) continue; // temporary or situational, never a panel stat
     if ((m = line.match(/^\+([\d.]+) to All (?:Attributes|Stats)/i))) for (const k of A) out[k] = (out[k] || 0) + +m[1];
     else if ((m = line.match(/^\+([\d.]+)%? (Power|Precision|Toughness|Vitality|Ferocity|Condition Damage|Expertise|Concentration|Healing Power|Healing)\b(?! Duration)/)) && !/%/.test(line.slice(0, m[0].length))) out[WORD[m[2]]] = (out[WORD[m[2]]] || 0) + +m[1];
+    else if ((m = line.match(/^Gain ([\d.]+) (Power|Precision|Ferocity|Condition Damage|Expertise|Concentration|Healing Power) When Health (?:is )?above/i))) out[WORD[m[2]]] = (out[WORD[m[2]]] || 0) + +m[1]; // golem tests run at full health
     else if ((m = line.match(/^Gain (.+?) Equal to ([\d.]+)% of Your (.+?)$/i))) { const a = WORD[m[1]], b = WORD[m[3]]; if (a && b) (out.conv ||= []).push([b, a, +m[2] / 100]); }
     else if ((m = line.match(/([\d.]+)%?.*?(Bleeding|Burning|Poison|Torment|Confusion|Vulnerability|Weakness|Chill|Cripple|Might|Fury|Quickness|Alacrity|Regeneration|Protection|Swiftness|Vigor)\w* Duration/i))) { const k = 'dur_' + m[2][0].toUpperCase() + m[2].slice(1).toLowerCase(); out[k] = (out[k] || 0) + +m[1] / 100; }
     else if ((m = line.match(/Inflicted (\w+) Duration: ([\d.]+)%/i))) { const k = 'dur_' + m[1]; out[k] = (out[k] || 0) + +m[2] / 100; }

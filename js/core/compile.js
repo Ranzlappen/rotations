@@ -150,8 +150,8 @@ export function makeAction(M, db, sk, cal) {
   const W = f.wiki;
   for (const [, n, c, label] of D) { if (W) { if (/Minimum|Level [12]|Untargeted/i.test(label) && D.length > 1) continue; K += n * c; h += n; continue; } const l = label.replace(/\d.*/, ''); if (seen.has(l) || /Minimum|Maximum|Level [12]|under 50|Untargeted|Disable/i.test(label)) continue; seen.add(l); K += n * c; h += n; }
   A.K0 = K; A.h0 = h;
-  if (L && L.k !== undefined) { K = L.e?.[M.elite] ?? L.k; h = L.h || h || 1; A.src = 'learned'; } else A.src = K ? 'tooltip' : 'none';
-  if (cal?.k?.[sk.id] !== undefined) { K = cal.k[sk.id]; h = cal.h[sk.id] || h; A.src = 'calibrated'; }
+  if (L && L.k !== undefined) { K = (L.e?.[M.elite] ?? L.k) * (sk.kx || 1); h = L.h || h || 1; A.src = 'learned'; } else A.src = K ? 'tooltip' : 'none';
+  if (cal?.k?.[sk.id] !== undefined) { K = cal.k[sk.id] * (sk.kx || 1); h = cal.h[sk.id] || h; A.src = 'calibrated'; }
   A.K = K; A.h = K > 0 ? Math.max(1, h) : 0;
   const durF = Math.max(0, ...f.filter(x => x[0] === 'T' && /^(Duration|Field Duration|Symbol Duration|Combo Field Duration)$/.test(x[1])).map(x => x[2])), field = f.find(x => x[0] === 'F');
   if (field) { A.fieldType = field[1]; A.fieldD = Math.max(1, durF || 3) * 1000; }
@@ -163,7 +163,7 @@ export function makeAction(M, db, sk, cal) {
   const cm = new Map(), mult = f.find(x => x[0] === 'N' && /Number of (Grenades|Impacts|Attacks)/.test(x[1]))?.[2] || 1;
   for (const x of f) if (x[0] === 'B' && x[1] in CI && x[2] > 0) { const c = CI[x[1]], y = cm.get(c); if (y && W && c < 5) { y.d = (y.n * y.d + x[3] * x[2]) / (y.n + x[3]); y.n += x[3]; } if (!y) cm.set(c, { c, n: x[3] * (c < 5 && !W ? Math.min(mult, 12) : 1), d: x[2] }); }
   A.cond0 = [...cm.values()].map(x => ({ ...x }));
-  const lc = cal?.c?.[sk.id] || L?.c;
+  const lc = sk.cx ? null : cal?.c?.[sk.id] || L?.c;
   if (lc) for (const [cn, ss] of Object.entries(lc)) { const c = CI[cn], x = cm.get(c); if (x) x.n = ss / x.d; else if (ss > 0.05) cm.set(c, { c, n: ss / 5, d: 5 }); }
   if (cm.size) A.conds = [...cm.values()].filter(x => x.n > 0);
   // -- everything else

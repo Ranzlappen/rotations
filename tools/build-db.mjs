@@ -2,6 +2,7 @@
 // .cache/ (raw) -> data/*.json (compact database shipped with the app)
 import fs from 'node:fs';
 import path from 'node:path';
+import { fromEI } from '../js/core/logs.js';
 import { normSkill, normTrait, normSpec, normProf, strip } from '../js/core/normalize.js';
 const RAW = process.env.RAW || '.cache', OUT = 'data';
 const J = f => JSON.parse(fs.readFileSync(path.join(RAW, f), 'utf8'));
@@ -132,7 +133,6 @@ write('gear.json', { stats, runes, sigils, relics, food: keepUsed(cons('Food')),
 const TWO = new Set(['Greatsword', 'Hammer', 'LongBow', 'Rifle', 'ShortBow', 'Staff', 'Harpoon']);
 const WN = { LongBow: 'Longbow', ShortBow: 'Shortbow', Harpoon: 'Spear' };
 const SLOTS = ['Helm', 'Shoulders', 'Coat', 'Gloves', 'Leggings', 'Boots'];
-const BOONS = new Set(['Might', 'Fury', 'Quickness', 'Alacrity', 'Swiftness', 'Vigor', 'Regeneration', 'Protection', 'Resolution', 'Resistance', 'Stability', 'Aegis']);
 const specs = new Map(J('specializations.json').map(s => [s.id, s]));
 const index = [];
 for (const b of bench) {
@@ -166,19 +166,7 @@ for (const b of bench) {
   const rec = { slug: b.slug, name: b.name, sub: b.sub, spec: b.spec, prof: b.slug.split('__')[0], url: 'https://snowcrows.com' + b.url, log: b.log, max: b.max, avg: b.avg, panel, build };
   const d = logs.get(b.slug);
   if (d) {
-    const p = d.players[0], tg = d.targets[0], ph = d.phases[0];
-    const nm = id => d.skillMap['s' + id]?.name || d.buffMap['b' + id]?.name || String(id);
-    const up = {}, self = {};
-    for (const x of p.buffUptimes || []) { const n = d.buffMap['b' + x.id]?.name, u = x.buffData[0]; if (n && u.uptime > 0.05) (BOONS.has(n) ? up : self)[n] = [+u.uptime.toFixed(2), +(u.presence || 0).toFixed(1), +(u.generated?.[p.name] || 0).toFixed(2)]; }
-    const tc = {}; for (const x of tg.buffs || []) { const n = d.buffMap['b' + x.id]?.name, u = x.buffData[0]; if (n && u.uptime > 0.01) tc[n] = [+u.uptime.toFixed(2), +(u.generated?.[p.name] || 0).toFixed(2)]; }
-    const casts = (p.rotation || []).flatMap(r => r.skills.map(s => [s.castTime, r.id, s.duration, s.timeGained < 0 ? 1 : 0])).sort((x, y) => x[0] - y[0]);
-    const minions = (p.minions || []).map(m => ({ n: m.name, dist: (m.totalDamageDist?.[0] || []).filter(x => x.totalDamage > 0).map(x => [x.id, nm(x.id), x.totalDamage, x.connectedHits ?? x.hits, x.indirectDamage ? 1 : 0]) }));
-    rec.log_ = {
-      dur: ph.end - ph.start, start: ph.start, build: d.gW2Build, dps: p.dpsTargets?.[0]?.[0]?.dps ?? p.dpsAll[0].dps, pdps: p.dpsTargets?.[0]?.[0]?.powerDps, cdps: p.dpsTargets?.[0]?.[0]?.condiDps, hp: tg.totalHealth, tou: tg.toughness, bb: p.dpsAll[0].breakbarDamage,
-      weapons: p.weapons, boons: up, self, tc, casts, minions,
-      dist: p.totalDamageDist[0].filter(x => x.totalDamage > 0 || x.hits).map(x => [x.id, nm(x.id), x.totalDamage, x.connectedHits ?? x.hits, x.indirectDamage ? 1 : 0, x.crit || 0]),
-      mods: (p.damageModifiersTarget?.[0] || p.damageModifiers || []).map(m => { const x = m.damageModifiers[0], q = d.damageModMap['d' + m.id] || {}; return [q.name, strip((q.description || '').replace(/<br>/g, '; ')), x.totalHitCount ? +(x.hitCount / x.totalHitCount).toFixed(3) : 0, Math.round(x.damageGain)]; }),
-    };
+    rec.log_ = fromEI(d, 0);
   }
   index.push({ slug: b.slug, name: b.name, sub: b.sub, spec: b.spec, prof: rec.prof, max: b.max, avg: b.avg, log: !!d });
   fs.mkdirSync('data/bench', { recursive: true }); fs.writeFileSync(`data/bench/${b.slug}.json`, JSON.stringify(rec));

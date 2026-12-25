@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GW2 rotation lab</title>
+<meta name="claude:search" content="A Guild Wars 2 rotation simulator and optimizer. Pick a benchmark build, change gear, traits, weapons or boons, and search for a better skill order. Shows a cast timeline, a skill database, combat log comparison and a rhythm-style rotation trainer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Simulate, optimize and practise Guild Wars 2 skill rotations.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b3121d'/%3E%3Cpath d='M7 20h5V9h4v14h4V13h5' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Sofia+Sans+Condensed:wght@600;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="hero" id="hero">
+  <div class="wrap">
+    <div class="top"><h1>GW2 rotation lab</h1><span id="live" role="status">Loading the skill database</span></div>
+    <div id="head"><p class="load"><span id="bar"></span></p></div>
+  </div>
+</header>
+<nav class="tabs" id="tabs" aria-label="Sections"></nav>
+<main class="wrap" id="main"></main>
+<div id="sheet" hidden></div>
+<div id="toast" role="status"></div>
+<noscript><p class="wrap">This tool runs entirely in your browser and needs JavaScript.</p></noscript>
+<script type="module" src="js/ui/app.js"></script>
+</body>
+</html>

@@ -2,6 +2,7 @@
 import { compile, makeAction, RX } from './compile.js';
 import { replayModel, replay } from './replay.js';
 import { newState, clone, advance, begin, fireEvent, CONDS, CI, BOONS } from './sim.js';
+import { fromBench } from './build.js';
 import { contexts, logEvidence, gaps, envFrom, clean, SWAP } from './rules.js';
 
 const KG = 6, a0 = (A, sk) => sk.sl === 'Weapon_1' && !!(sk.next || sk.prev);
@@ -26,7 +27,7 @@ export function calibrate(rec, db, build) {
     }
     for (const t of new Set(names.values())) procSim += S.by.get(t) || 0; un += procReal - procSim;
     for (const id of S.casts.keys()) { const A = M.act[M.idx.get(id)]; if (!A) continue; const g = got.get(id) || 0, s = S.by.get(id) || 0; if (s > 0) { cal.k[id] = A.K * g / s; cal.h[id] = A.h; } else if (g > 0) { cal.k[id] = 1; cal.h[id] = 1; } }
-    const old = M.calC || [1, 1, 1, 1, 1]; let miss = 0; calC = conds.map((w, c) => { const s = S.by.get(CONDS[c]) || 0; if (s <= 0) { miss += w; return 1; } const f = old[c] * w / s; if (f > 2) miss += w * (1 - 2 / f); return Math.max(0.2, Math.min(2, f)); });
+    const all = L.dist.reduce((s, x) => s + x[2], 0); const old = M.calC || [1, 1, 1, 1, 1]; let miss = 0; calC = conds.map((w, c) => { const s = S.by.get(CONDS[c]) || 0; if (s <= 0) { miss += w; return 1; } const f = old[c] * w / s; const top = w > all * 0.08 ? 2 : 1; /* a small unexplained condition is steady background, not a bonus for every new source */ if (f > top) miss += w * (1 - top / f); return Math.max(0.2, Math.min(top, f)); });
     bg = Math.max(0, (un + miss) / d);
   }
   const sim = (S.strike + S.cond) / d, real = L.dist.reduce((s, x) => s + x[2], 0) / d + L.minions.reduce((s, m) => s + m.dist.reduce((q, x) => q + x[2], 0), 0) / d;
@@ -35,7 +36,8 @@ export function calibrate(rec, db, build) {
 
 /** Everything the search needs for one build. `rec` (benchmark with log) is optional. */
 export function makePlan(build, db, opt = {}) {
-  const rec = opt.rec?.log_ ? opt.rec : null, L = rec?.log_, inst = isInst(db), C = rec && opt.calibrate !== false ? calibrate(rec, db, opt.sameBuild === false ? undefined : build) : null;
+  const rec = opt.rec?.log_ ? opt.rec : null, L = rec?.log_, inst = isInst(db), C = opt.C || (rec ? calibrate(rec, db) : null); // always calibrated on the build that was logged, never on the edited one
+  const rb = rec ? rec.edit || fromBench(rec, db.gear) : null, RXc = rb ? contexts(rb, db) : null, gone = sk => { if (!rb) return false; if (/^(Heal|Utility|Elite)$/.test(sk.sl || '') && rb.skills.includes(sk.id) && !build.skills.includes(sk.id)) return true; const a = RXc.of(sk), b = X.of(sk); return !!(a.sets && a.equipped && !b.equipped); };
   const env = { ...(L ? envFrom(L) : {}), ...(opt.env || {}) };
   const M = compile(build, db, { env, assumeAll: !!L, bg: C?.bg || 0, calC: C?.calC }), X = contexts(build, db), ev = L ? logEvidence(L, inst, db) : null, rules = db.rules?.[M.elite || M.prof] || db.rules?.[M.prof] || {};
   const P = { M, X, build, rec, C, acts: [], byId: new Map(), notes: [], hp: opt.hp || 4e6, horizon: opt.horizon || 0, noFill: false };
@@ -55,11 +57,13 @@ export function makePlan(build, db, opt = {}) {
     const known = c.swap || c.toAtt || (c.sets && c.equipped) || c.ov;
     let pred = null; if (!known || c.ovLoose) { pred = own ? new Set(ev.pred.get(sk.id)) : pool?.p ? new Set(pool.p) : null; }
     const n = own?.length || 0, trust = !own || a0(A, sk) || A.cd >= 3000 || A.ini > 0 || c.swap || c.toAtt;
-    const a = { i: M.act.length, cap: trust ? Infinity : n + Math.max(1, Math.ceil(n * 0.15)), own: n, needs: null, wl: 0, id: sk.id, n: sk.n, A, c, step: Math.round(step), dur: Math.round(dur), inst: step <= 50, gap: g, pred, src, cdSrc: src2, need: -1, first: own ? own[0] : 0 };
+    // stealth attacks, ambushes and drawn artifacts depend on something the log shows but the simulator does not track
+    const granted = own && ((sk.cat || []).some(x => /StealthAttack|Ambush/.test(x)) || /^(Offensive|Defensive|Support\w*) Artifact/.test(sk.d || ''));
+    const a = { i: M.act.length, cap: granted ? n + Math.floor(n * 0.1) : trust ? Infinity : n + Math.max(1, Math.ceil(n * 0.15)), own: n, needs: null, wl: 0, id: sk.id, n: sk.n, A, c, step: Math.round(step), dur: Math.round(dur), inst: step <= 50, gap: g, pred, src, cdSrc: src2, need: -1, slack: 0, xp: null, first: own ? own[0] : 0 };
     if (/^Dodge$/.test(sk.n)) a.pred = null;
     M.act.push(A); P.acts.push(a); P.byId.set(sk.id, a);
   };
-  if (L) for (const c of clean(L.casts, db)) { const id = c[1]; if (id === SWAP) { add({ id: SWAP, n: 'Weapon Swap' }, 'log'); continue; } const sk = db.skills.get(id); if (sk && !(sk.proc === 1)) add(sk, 'log'); }
+  if (L) for (const c of clean(L.casts, db)) { const id = c[1]; if (id === SWAP) { add({ id: SWAP, n: 'Weapon Swap' }, 'log'); continue; } const sk = db.skills.get(id); if (sk && !(sk.proc === 1) && !gone(sk)) add(sk, 'log'); }
   // skills the build has access to but the log never used
   const want = new Set(build.skills || []), prof = db.profs.find ? db.profs.find(p => p.n === build.prof) : db.profs[build.prof];
   const specs = new Set(build.specs.map(s => s.id)), slotKey = s => [s.wt, s.sl, s.dw || '', s.at || '', s.a2 || ''].join('|'), haveSlot = new Set(), haveName = new Set();
@@ -90,7 +94,7 @@ export function makePlan(build, db, opt = {}) {
   // names that open an overlay, and requirement links to a parent (flip skills)
   const flipOf = new Map(); for (const a of P.acts) { const s = db.skills.get(a.id); if (s?.flip && P.byId.has(s.flip) && s.flip !== a.id) flipOf.set(s.flip, a); }
   for (const [id, p] of flipOf) { const a = P.byId.get(id); if (!a.c.prev && !flipOf.has(p.id)) a.need = P.acts.indexOf(p); }
-  if (ev) for (const a of P.acts) if (a.need >= 0) { const o = ev.T.get(a.id) || [], q = ev.T.get(P.acts[a.need].id) || []; let lastP = -1e9, bad = 0; for (let i = 0; i < o.length; i++) if (!q.some(t => t <= o[i] && t > (i ? o[i - 1] : -1e9))) bad++; if (bad > o.length * 0.1) a.need = -1; void lastP; }
+  if (ev) for (const a of P.acts) if (a.need >= 0) { const o = ev.T.get(a.id) || [], q = ev.T.get(P.acts[a.need].id) || []; let lastP = -1e9, bad = 0; for (let i = 0; i < o.length; i++) if (!q.some(t => t <= o[i] && t > (i ? o[i - 1] : -1e9))) bad++; if (bad > Math.max(1, o.length * 0.2)) a.need = -1; void lastP; }
   // resource envelopes: initiative and energy
   P.cost = null; const field = M.prof === 'Thief' ? 'ini' : M.prof === 'Revenant' ? 'cost' : null;
   if (field) { const max = field === 'ini' ? (M.maxInit || 12) : 100, ini = field === 'ini' ? max : 50; let regen = field === 'ini' ? 1.6 : 5, cap = max, st0 = ini;
@@ -101,24 +105,23 @@ export function makePlan(build, db, opt = {}) {
   M.finish(); P.nA = P.acts.length; P.actIx = P.acts.map(a => a.i);
   // starting weapon set, attunement and overlay
   P.start = L ? L.casts[0][0] : -500; P.ws0 = 0; P.att0 = ['Fire', 'Fire'];
-  P.ov0 = null; P.loose = new Uint8Array(P.nA);
+  P.ov0 = null;
   if (L) {
     P.seq0 = fromLog(P, L, inst, db);
     if (M.prof === 'Elementalist') { const sq = []; for (const x of P.seq0) { const a = P.acts[x[0]]; if (a.c.toAtt) break; if (a.c.att) sq.push(a.c.att); } if (sq.length) P.att0 = [sq[0], sq.find(x => x !== sq[0]) || sq[0]]; }
     for (const x of P.seq0) { const c = P.acts[x[0]].c; if (c.open || c.swap || c.sets) break; if (c.ov) { P.ov0 = [...c.ov][0]; break; } }
     // try both starting weapon sets, then relax rules the log itself keeps breaking
-    const audit = () => { const Z = { S: { ws: P.ws0, a1: P.att0[0], a2: P.att0[1] }, ov: P.ov0, lastId: null, lastUse: new Float64Array(P.nA).fill(-1e12) }; let bad = 0; const B = new Map(); P.seq0.forEach((it, i) => { const a = P.acts[it[0]], c = a.c, ok = allowed(P, Z, it[0]); if (!ok) { bad++; } const e = B.get(it[0]) || B.set(it[0], [0, 0]).get(it[0]); e[1]++; if (!ok) e[0]++; move(P, Z, a, it); Z.lastUse[it[0]] = i; if (!ok) { if (c.ov && !c.exit) Z.ov = [...c.ov][0]; else if (c.sets && c.equipped && !c.ws[Z.S.ws]) Z.S.ws = c.ws.indexOf(true); } }); return [bad, B]; };
+    const audit = () => { const Z = { S: { ws: P.ws0, a1: P.att0[0], a2: P.att0[1] }, ov: P.ov0, lastId: null, lastUse: new Float64Array(P.nA).fill(-1e12) }; let bad = 0; const B = new Map(); P.seq0.forEach((it, i) => { const a = P.acts[it[0]], c = a.c, ok = allowed(P, Z, it[0]); if (!ok) { bad++; } const e = B.get(it[0]) || B.set(it[0], [0, 0, new Set()]).get(it[0]); e[1]++; if (!ok) { e[0]++; e[2].add(Z.lastId); } move(P, Z, a, it); Z.lastUse[it[0]] = i; if (!ok) { if (c.ov && !c.exit) Z.ov = [...c.ov][0]; else if (c.sets && c.equipped && !c.ws[Z.S.ws]) Z.S.ws = c.ws.indexOf(true); } }); return [bad, B]; };
     if (X.W.length > 1) { P.ws0 = 0; const a = audit()[0]; P.ws0 = 1; if (audit()[0] >= a) P.ws0 = 0; }
-    for (const [x, [bad, n]] of audit()[1]) if (bad > Math.max(0, n * 0.1)) { P.loose[x] = 1; P.acts[x].pred = new Set(ev.pred.get(P.acts[x].id)); }
+    for (const [x, [bad, n, last]] of audit()[1]) if (bad) { const a = P.acts[x]; a.slack = bad > n * 0.5 ? Math.max(bad, Math.ceil(n * 1.15)) : bad; a.xp = last; }
   }
   P.M.startAtt = P.att0[0];
   // The logged rotation was really played, so any rule that still rejects part of it is too strict: relax it.
   P.Tlog = L ? L.dur / 1000 : 0;
-  if (L && opt.relax !== false) for (let n = 0; n < 120; n++) {
+  if (L && opt.relax !== false) for (let n = 0; n < 400; n++) {
     const d = {}; play(P, P.seq0, { first: d, fill: false }); if (d.x === undefined) break; const a = P.acts[d.x], c = a.c; P.relaxed = n + 1;
     if (d.why === 'cd') { for (let k = 0; k < KG; k++) a.gap[k] = Math.max(0, Math.min(a.gap[k], a.gap[k] - (d.late - (ctxAct(a) ? WAITC : WAIT)) - 50)); if (P.cost && a.cost) P.cost.max += 0.5, P.cost.init += 0.5; }
-    else if (a.needs) a.needs = null; else if (P.acts[d.x].cap <= a.own) a.cap++; else if (!P.loose[d.x]) { P.loose[d.x] = 1; a.pred = new Set(ev.pred.get(a.id)); a.pred.add(d.last); }
-    else if (a.pred && !a.pred.has(d.last)) a.pred.add(d.last); else { a.need = -1; a.pred = null; }
+    else if (a.cap <= a.own) a.cap++; else { a.slack++; (a.xp ||= new Set()).add(d.last); }
     void c;
   }
   return P;
@@ -146,20 +149,24 @@ function move(P, Z, a, it) {
 }
 export function start(P) {
   const S = newState(P.M); S.ws = P.ws0; S.a1 = P.att0[0]; S.a2 = P.att0[1]; S.hpT = P.hp;
-  S.t = 0; return { S, tn: P.start + 3000, tc: P.start + 3000, last: -1, lastId: null, ov: P.ov0, cnt: new Int32Array(P.nA), use: new Float64Array(P.nA * KG).fill(-1e12), lastUse: new Float64Array(P.nA).fill(-1e12), res: P.cost?.init || 0, resT: 3000, out: null, dropped: 0, kill: 0 };
+  S.t = 0; return { S, tn: P.start + 3000, tc: P.start + 3000, last: -1, lastId: null, ov: P.ov0, cnt: new Int32Array(P.nA), vio: new Int32Array(P.nA), use: new Float64Array(P.nA * KG).fill(-1e12), lastUse: new Float64Array(P.nA).fill(-1e12), res: P.cost?.init || 0, resT: 3000, out: null, dropped: 0, kill: 0 };
 }
-export const fork = Z => ({ ...Z, S: clone(Z.S), cnt: Z.cnt.slice(), use: Z.use.slice(), lastUse: Z.lastUse.slice(), out: Z.out ? Z.out.slice() : null });
+export const fork = Z => ({ ...Z, S: clone(Z.S), cnt: Z.cnt.slice(), vio: Z.vio.slice(), use: Z.use.slice(), lastUse: Z.lastUse.slice(), out: Z.out ? Z.out.slice() : null });
 
 /** Context check, ignoring time. */
 export function allowed(P, Z, x) {
-  const a = P.acts[x], c = a.c, S = Z.S;
+  const a = P.acts[x];
   if (Z.cnt && Z.cnt[x] >= a.cap) return false;
+  // The recorded player broke some rules now and then (queued casts, precasts): that often is fine, more often is not.
+  return lawful(P, Z, x) || (a.slack > 0 && !!Z.vio && Z.vio[x] < a.slack && a.xp.has(Z.lastId));
+}
+function lawful(P, Z, x) {
+  const a = P.acts[x], c = a.c, S = Z.S;
   if (a.needs && Z.cnt && !(Z.lastUse[a.needs[0]] > Z.lastUse[x] && Z.tn - Z.lastUse[a.needs[0]] <= a.needs[1])) return false;
-  if (P.loose[x]) return !a.pred || a.pred.has(Z.lastId);
   if (c.toAtt) { if (c.toAtt[1]) { if (S.a1 === c.toAtt[0] && S.a2 === c.toAtt[1]) return false; } else if (S.a1 === c.toAtt[0] && P.M.elite !== 'Weaver') return false; }
   if (c.sets && c.equipped && !c.ws[S.ws]) return false;
   if (c.att && a.src === 'db') { if (P.M.elite === 'Weaver') { if (c.dual ? !((S.a1 === c.att && S.a2 === c.dual) || (S.a2 === c.att && S.a1 === c.dual)) : c.off ? S.a2 !== c.att : S.a1 !== c.att) return false; } else if (S.a1 !== c.att) return false; }
-  else if (c.att && S.a1 !== c.att && S.a2 !== c.att) return false;
+  else if (c.att && S.a1 !== c.att && (P.M.elite !== 'Weaver' || S.a2 !== c.att)) return false;
   if (c.ov && !c.ov.has(Z.ov)) return false;
   if (c.sets && c.equipped && !c.ov && Z.ov && P.M.prof !== 'Engineer') return false; // weapon bars are hidden inside a shroud or forge
   if (c.prev && Z.lastId !== c.prev) return false;
@@ -178,6 +185,7 @@ export function apply(P, Z, item, at) {
   const [x, step, dur, frac, off] = item, a = P.acts[x], M = P.M, S = Z.S, c = a.c, isI = off >= 0 || a.inst;
   let t = isI ? Math.max(S.t, Math.min(Z.tn, off >= 0 ? Z.tc + off : Z.tn), at) : Math.max(Z.tn, at);
   run(P, Z, t); if (Z.kill) return t;
+  if (a.slack > 0 && !lawful(P, Z, x)) Z.vio[x]++;
   const b = x * KG; for (let k = KG - 1; k > 0; k--) Z.use[b + k] = Z.use[b + k - 1]; Z.use[b] = t; Z.lastUse[x] = t; Z.cnt[x]++;
   if (P.cost) { Z.res = Math.min(P.cost.max, Z.res + Math.max(0, t - Z.resT) / 1000 * P.cost.regen) - (a.cost || 0); Z.resT = t; }
   move(P, Z, a, null);
@@ -219,6 +227,10 @@ function fill(P, Z, kept) {
   }
 }
 export const item = (P, x) => { const a = P.acts[x]; return a.inst ? [x, 0, a.dur, 1, -1] : [x, a.step, a.dur, 1, -1]; };
+
+/** Sequences travel between threads and into storage keyed by skill id. */
+export const pack = (P, seq) => seq.map(x => [P.acts[x[0]].id, x[1], x[2], x[3], x[4]]);
+export function unpack(P, list) { const ix = new Map(P.acts.map((a, i) => [a.id, i])); return list.filter(x => ix.has(x[0])).map(x => [ix.get(x[0]), x[1], x[2], x[3], x[4]]); }
 
 // ---------- objectives ----------
 export const METRICS = {
