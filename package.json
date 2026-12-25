@@ -1,0 +1,13 @@
+{
+  "name": "gw2-rotation-lab",
+  "private": true,
+  "type": "module",
+  "description": "Guild Wars 2 rotation simulator and optimizer (static web app, no build step)",
+  "scripts": {
+    "fetch": "node tools/fetch.mjs",
+    "build-db": "node tools/build-db.mjs",
+    "learn": "node tools/learn.mjs",
+    "validate": "node tools/validate.mjs",
+    "test": "node --test tests/"
+  }
+}
