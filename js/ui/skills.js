@@ -1,0 +1,36 @@
+import { html, raw, $, icon, opts } from './dom.js';
+import { app, sheet } from './app.js';
+import { PROFS } from '../core/build.js';
+import { effFacts } from '../core/compile.js';
+const F = { q: '', prof: null, wt: '', kind: '', sort: 'n', dir: 1, page: 0 }, N = 60, none = new Set();
+const get = (s, t) => (s.f || []).find(x => x && t(x)), HARD = /^(Daze|Stun|Knockdown|Knockback|Pull|Launch|Float|Fear|Taunt)$/;
+/** One table row of metrics for a skill, everything in seconds unless named otherwise. */
+export function row(s) {
+  const f = effFacts(s, none), tm = s.tm, D = f.filter(x => x[0] === 'D' && !/Minimum/.test(x[3])), L = app.db.learned.skills[s.id], T = (re) => f.find(x => x[0] === 'T' && re.test(x[1]))?.[2];
+  const coef = D.reduce((a, x) => a + x[1] * x[2], 0), am = f.find(x => x[0] === 'N' && /^(Maximum Count|Casts|Ammunition)$/.test(x[1]))?.[2], bb = f.find(x => x[0] === 'N' && /Defiance/.test(x[1]))?.[2] ?? f.filter(x => x[0] === 'T' && HARD.test(x[1])).reduce((a, x) => a + x[2] * 100, 0);
+  return { cast: s.ct ?? (tm ? tm.m * 1.5 / 1000 : undefined), quick: tm ? tm.m / 1000 : s.ct !== undefined ? s.ct / 1.5 : undefined, after: tm && tm.q > tm.m ? (tm.q - tm.m) / 1000 : tm ? 0 : undefined, cd: s.rd ?? get(s, x => x[0] === 'R')?.[1], ammo: am, ammoCd: am ? T(/Count Recharge/) : undefined, coef: coef || undefined, eff: L?.k || undefined, hits: L?.h || D.reduce((a, x) => a + x[1], 0) || undefined, ini: s.ini, energy: s.pr === 'Revenant' ? s.cost : undefined, up: s.up, adr: s.pr === 'Warrior' ? s.cost : undefined, bb: bb || undefined, conds: f.filter(x => x[0] === 'B'), heal: f.find(x => x[0] === 'A' && x[1] === 'Healing')?.[2], cleanse: f.find(x => x[0] === 'N' && /^Conditions (Removed|Converted)/.test(x[1]))?.[2], field: f.find(x => x[0] === 'F')?.[1], fin: f.find(x => x[0] === 'CF')?.[1], interval: T(/Interval/), dur: T(/^Duration|Duration$/) };
+}
+const n = (v, d = 2) => v === undefined || v === null ? '' : +(+v).toFixed(d);
+const COLS = [['n', 'Skill', s => s.n], ['cast', 'Cast, s'], ['quick', 'With quickness'], ['after', 'Aftercast'], ['cd', 'Recharge'], ['coef', 'Damage coef.'], ['eff', 'Measured coef.'], ['hits', 'Hits'], ['cost', 'Cost', (s, r) => r.ini ?? r.energy ?? r.adr], ['bb', 'Breakbar']];
+function list() {
+  const q = F.q.toLowerCase(); let L = app.raw.skills.filter(s => s.n && !s.proc && (!F.prof || s.pr === F.prof) && (!F.wt || s.wt === F.wt) && (!F.kind || (s.sl || '').startsWith(F.kind)) && (!q || s.n.toLowerCase().includes(q) || (s.d || '').toLowerCase().includes(q)) && (s.pr || s.tm)).map(s => ({ s, r: row(s) }));
+  const c = COLS.find(c => c[0] === F.sort), g = x => c[2] ? c[2](x.s, x.r) : x.r[c[0]]; L.sort((a, b) => { const x = g(a), y = g(b); if (x === undefined) return y === undefined ? 0 : 1; if (y === undefined) return -1; return (x < y ? -1 : x > y ? 1 : 0) * F.dir; }); return L;
+}
+export function render(el) {
+  F.prof ??= app.build.prof; const wts = [...new Set(app.raw.skills.map(s => s.wt).filter(w => w && w !== 'None'))].sort();
+  el.innerHTML = html`<h2>Skill database</h2><p>${app.raw.skills.length.toLocaleString('en-US')} skills from the official API and the wiki. ${app.raw.meta.measured} have cast and aftercast times measured in ${app.raw.meta.logs} benchmark logs.</p>
+    <div class="grid"><label>Search<input type="search" id="s-q" value="${F.q}"></label><label>Profession<select id="s-p">${opts([['', 'All'], ...PROFS.map(p => [p, p])], F.prof)}</select></label><label>Weapon<select id="s-w">${opts([['', 'All'], ...wts.map(w => [w, w])], F.wt)}</select></label><label>Slot<select id="s-k">${opts([['', 'All'], ['Weapon', 'Weapon'], ['Heal', 'Healing'], ['Utility', 'Utility'], ['Elite', 'Elite'], ['Profession', 'Profession'], ['Toolbelt', 'Tool belt']], F.kind)}</select></label></div><div id="s-t"></div>`;
+  const re = () => { F.page = 0; table(); }; $('#s-q').oninput = e => { F.q = e.target.value; re(); }; $('#s-p').onchange = e => { F.prof = e.target.value; re(); }; $('#s-w').onchange = e => { F.wt = e.target.value; re(); }; $('#s-k').onchange = e => { F.kind = e.target.value; re(); }; table();
+}
+function table() {
+  const L = list(), p = L.slice(F.page * N, F.page * N + N);
+  $('#s-t').innerHTML = html`<p>${L.length} skills</p><div class="scroll"><table><tr>${COLS.map(c => html`<th class="${c[0] === 'n' ? '' : 'n'}" aria-sort="${F.sort === c[0] ? (F.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button class="sm" data-s="${c[0]}" style="border:0;padding:0 4px">${c[1]}${F.sort === c[0] ? (F.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`)}</tr>${p.map(({ s, r }) => html`<tr><td style="min-width:190px"><button class="sm" data-id="${s.id}" style="border:0;padding:0;background:none;text-align:left"><span class="row">${icon(s, 32)}<span>${s.n}${s.changed ? ' (changed)' : ''}</span></span></button></td>${COLS.slice(1).map(c => html`<td class="n">${n(c[2] ? c[2](s, r) : r[c[0]])}</td>`)}</tr>`)}</table></div>
+    <div class="row" style="margin-top:12px"><button class="sm" id="s-b" ${raw(F.page ? '' : 'disabled')}>Previous</button><span>Page ${F.page + 1} of ${Math.max(1, Math.ceil(L.length / N))}</span><button class="sm" id="s-f" ${raw((F.page + 1) * N < L.length ? '' : 'disabled')}>Next</button></div>`;
+  $('#s-t').onclick = e => { const h = e.target.closest('[data-s]'), i = e.target.closest('[data-id]'); if (h) { F.dir = F.sort === h.dataset.s ? -F.dir : h.dataset.s === 'n' ? 1 : -1; F.sort = h.dataset.s; table(); } else if (i) detail(+i.dataset.id); }; $('#s-b').onclick = () => { F.page--; table(); }; $('#s-f').onclick = () => { F.page++; table(); };
+}
+export function detail(id) {
+  const s = app.skill(id), r = row(s), R = (t, v, u = '') => v === undefined || v === '' || v === null ? '' : html`<dt>${t}</dt><dd>${typeof v === 'number' ? n(v, 3) : v}${u}</dd>`, L = app.db.learned.skills[id];
+  sheet(html`<div class="row">${icon(s, 56)}<div><h3 style="margin:0">${s.n}</h3><small>${[s.pr, app.db.specs.get(s.sp)?.n, s.wt, s.sl?.replace('_', ' ')].filter(x => x && x !== 'None').join(', ')}</small></div></div><p>${s.d}</p>
+    <dl>${R('Cast time', r.cast, ' s')}${R('Cast with quickness', r.quick, ' s')}${R('Aftercast with quickness', r.after, ' s')}${R('Timing source', s.tm ? `${s.tm.n} casts in benchmark logs` : s.ct !== undefined ? 'wiki' : 'unknown')}${R('Recharge', r.cd, ' s')}${R('With alacrity', r.cd ? r.cd * 0.8 : undefined, ' s')}${R('Charges', r.ammo)}${R('Charge recharge', r.ammoCd, ' s')}${R('Initiative', r.ini)}${R('Energy', r.energy)}${R('Energy upkeep', r.up, ' per s')}${R('Adrenaline', r.adr)}${R('Damage coefficient', r.coef)}${R('Measured in logs', L?.k, ' per cast')}${R('Hits per cast', r.hits)}${R('First hit after', s.tm ? s.tm.m / 1000 : undefined, ' s (estimated)')}${R('Time between hits', r.interval, ' s')}${R('Duration', r.dur, ' s')}${R('Healing', r.heal)}${R('Conditions removed', r.cleanse)}${R('Breakbar damage', r.bb)}${R('Combo field', r.field)}${R('Combo finisher', r.fin)}${r.conds.map(x => R(x[1], `${x[3]} stack${x[3] === 1 ? '' : 's'} for ${x[2]} s`))}</dl>
+    <p><a href="https://wiki.guildwars2.com/wiki/${encodeURIComponent(s.n.replace(/ /g, '_'))}" rel="noopener" target="_blank">Wiki article</a></p>`);
+}

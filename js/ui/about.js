@@ -1,0 +1,16 @@
+import { html, $, fmt, icon, store } from './dom.js';
+import { app } from './app.js';
+let V = null;
+const med = a => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+export async function render(el) {
+  el.innerHTML = html`<h2>How far to trust this</h2><div id="a-v"><p>Loading the check results</p></div>
+  <h2>What is simulated</h2><p>Every hit, condition tick, recharge, resource and buff is played on a timeline in steps as fine as the game's own. Critical hits count at their average, so a result is the expected DPS, not a lucky run.</p>
+  <p>Cast times, aftercasts and the real strength of each skill come from public benchmark logs, because tooltips often miss them. Skill numbers come from the official API, with the wiki separating the PvE values. Where a log shows damage from pets, food or effects without a skill of their own, it is added as a steady amount.</p>
+  <p>Rotations found by the search are proposals. If one looks much better than the benchmark, it may lean on something the simulator gets wrong. Test it on the golem and load the log here to check it.</p>
+  <h2>Balance changes</h2><div id="a-c">${app.changes.length ? html`<p>${app.changes.length} skills and traits differ from the shipped data (${app.raw.meta.generated}). Their new numbers are already used.</p><table>${app.changes.slice(0, 120).map(c => html`<tr><td><span class="row">${icon(c.o, 28)}${c.o.n}</span></td><td>${c.isNew ? 'New' : html`${c.was.join(', ') || 'text only'} → ${c.now.join(', ') || 'text only'}`}</td></tr>`)}</table>` : html`<p>${app.live ? `No numbers have changed since ${app.raw.meta.generated}.` : 'The official API has not answered, so changes are unknown.'} The page asks the API every time it opens.</p>`}</div>
+  <h2>Sources</h2><p>Skills and traits: official Guild Wars 2 API. PvE values and cast times: <a href="https://wiki.guildwars2.com">Guild Wars 2 Wiki</a>. Builds and benchmark logs: <a href="https://snowcrows.com/benchmarks">Snow Crows</a>, through dps.report. Guild Wars 2 and its images belong to ArenaNet. This is an unofficial fan tool.</p>`;
+  try { V ||= await (await fetch('data/validation.json')).json(); } catch { $('#a-v').innerHTML = '<p>The check results could not be loaded.</p>'; return; }
+  if (!$('#a-v')) return; const e = V.map(x => Math.abs(x.loo / x.real - 1)), e2 = V.map(x => Math.abs(x.cal / x.real - 1)), me = V.find(x => x.slug === app.rec?.slug), within = V.filter(x => Math.abs(x.loo / x.real - 1) <= 0.1).length;
+  $('#a-v').innerHTML = html`<p>${V.length} benchmark logs were replayed cast by cast and compared with the DPS they really did.</p><table><tr><th>Check</th><th class="n">Typical error</th></tr><tr><td>Build calibrated on its own log, as in the Rotation tab</td><td class="n">${(med(e2) * 100).toFixed(1)}%</td></tr><tr><td>Build predicted from other builds only</td><td class="n">${(med(e) * 100).toFixed(1)}%</td></tr><tr><td>Predicted from other builds, within 10%</td><td class="n">${within} of ${V.length}</td></tr>${me ? html`<tr><td>${app.rec.name}, ${app.rec.sub}: real ${fmt(me.real)}, replayed ${fmt(me.cal)}</td><td class="n">${((me.cal / me.real - 1) * 100).toFixed(1)}%</td></tr>` : ''}</table>`;
+}
+void store;

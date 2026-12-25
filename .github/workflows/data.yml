@@ -1,0 +1,21 @@
+name: Refresh data
+# Skill numbers are read live by the app. This keeps the slower sources current: wiki facts, benchmark builds and logs.
+on:
+  schedule: [{ cron: '23 4 * * 3' }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm run update
+      - name: Commit if anything changed
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add data
+          git diff --cached --quiet || { git commit -m "Refresh skill and benchmark data" && git push; }
