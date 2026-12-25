@@ -26,5 +26,6 @@ export async function refresh(rawDb, status) {
   return { build: now, state: 'updated', changes };
 }
 const recs = new Map();
-export async function bench(slug) { if (!recs.has(slug)) recs.set(slug, fetch(`data/bench/${slug}.json`).then(r => { if (!r.ok) throw new Error('Benchmark file missing'); return r.json(); })); return recs.get(slug); }
+/** Benchmark records come in one file per profession. */
+export async function bench(slug) { const p = slug.split('__')[0]; if (!recs.has(p)) recs.set(p, fetch(`data/bench/${p}.json`).then(r => { if (!r.ok) throw new Error('Benchmark file missing'); return r.json(); }).catch(e => { recs.delete(p); throw e; })); return (await recs.get(p))[slug]; }
 export { makeDb };

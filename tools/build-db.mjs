@@ -134,7 +134,7 @@ const TWO = new Set(['Greatsword', 'Hammer', 'LongBow', 'Rifle', 'ShortBow', 'St
 const WN = { LongBow: 'Longbow', ShortBow: 'Shortbow', Harpoon: 'Spear' };
 const SLOTS = ['Helm', 'Shoulders', 'Coat', 'Gloves', 'Leggings', 'Boots'];
 const specs = new Map(J('specializations.json').map(s => [s.id, s]));
-const index = [];
+const index = [], byProf = {};
 for (const b of bench) {
   const h = fs.readFileSync(path.join(RAW, 'builds', b.slug + '.html'), 'utf8').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
   const emb = [...h.matchAll(/<div[^>]*?data-armory-embed="([a-z]+)"([^>]*)>/g)].map(m => [m[1], Object.fromEntries([...m[2].matchAll(/data-armory-([a-z0-9-]+)=("[^"]*"|'[^']*')/g)].map(x => [x[1], x[2].slice(1, -1)]))]);
@@ -169,9 +169,11 @@ for (const b of bench) {
     rec.log_ = fromEI(d, 0);
   }
   index.push({ slug: b.slug, name: b.name, sub: b.sub, spec: b.spec, prof: rec.prof, max: b.max, avg: b.avg, log: !!d });
-  fs.mkdirSync('data/bench', { recursive: true }); fs.writeFileSync(`data/bench/${b.slug}.json`, JSON.stringify(rec));
+  (byProf[b.slug.split('__')[0]] ||= {})[b.slug] = rec;
 }
 write('bench.json', index);
+fs.rmSync('data/bench', { recursive: true, force: true }); fs.mkdirSync('data/bench', { recursive: true });
+for (const [p, r] of Object.entries(byProf)) fs.writeFileSync(`data/bench/${p}.json`, JSON.stringify(r));
 write('skills.json', skills);
 write('traits.json', J('traits.json').map(normTrait));
 write('specs.json', J('specializations.json').map(normSpec));
